@@ -147,7 +147,8 @@ The editor writes the same options to YAML; you never need to edit it by hand.
 | `mode_dropdown` | auto | `true` / `false`. |
 | `switches` | power | `{ type: power }` or `{ entity, name, icon, icon_off, color, show_name }`. |
 | `selects` | from the entity | `{ type }` (`fan_mode`, `preset_mode`, `swing_mode`, `swing_horizontal_mode`, `hvac_mode`) or `{ entity }`, with `name`, `icon`, `options`, `labels`, `icons`, `show_value`. |
-| `temperature_entity`, `humidity_entity` | — | Sensors shown in the line under the name instead of the climate's own values. A sensor that is set is always shown. |
+| `sensors` | — | Up to 3 extra entities on the line under the name, after the room temperature: `{ entity, icon, name, show_name, decimals }`. Each uses the entity's own icon unless `icon` is set; tap one to open its details. |
+| `temperature_entity`, `humidity_entity` | — | *Deprecated, use `sensors`.* Sensors shown instead of the climate's own values. The editor moves them into `sensors`. |
 | `info` | current temperature, humidity | `current_temperature`, `humidity`, `hvac_action`, `state`, `fan_mode`, `preset_mode`, `target_temperature`. |
 | `height` | automatic | Card height in px (or any CSS length). Only the setpoint area adapts. |
 | `step`, `decimals`, `unit` | entity | Setpoint step, decimals and unit text. |

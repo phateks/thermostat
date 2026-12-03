@@ -12,6 +12,8 @@ import {
   SelectConfig,
   ClimateSelectType,
   CardPreset,
+  SensorConfig,
+  MAX_SENSORS,
   CARD_VERSION,
 } from './types';
 import { cardStyles } from './styles';
@@ -609,6 +611,7 @@ export class ThermostatCard extends LitElement {
     for (const s of this._config.selects ?? []) if (s.entity) ids.push(s.entity);
     if (this._config.temperature_entity) ids.push(this._config.temperature_entity);
     if (this._config.humidity_entity) ids.push(this._config.humidity_entity);
+    for (const s of this._sensors()) ids.push(s.entity);
     return ids;
   }
 
@@ -1036,6 +1039,62 @@ export class ThermostatCard extends LitElement {
     }
   }
 
+  /* ── Extra entities on the info line ──────────────────── */
+
+  private _sensors(): SensorConfig[] {
+    return (this._config?.sensors ?? []).filter((s) => !!s?.entity).slice(0, MAX_SENSORS);
+  }
+
+  /** Compact value: "21.4°C", "48%", "1.2 kW"; non-numeric states use HA's own translation. */
+  private _sensorValue(cfg: SensorConfig, st: HassEntity): string {
+    if (st.state === 'unavailable' || st.state === 'unknown') return '—';
+    const unit = (st.attributes.unit_of_measurement as string | undefined) ?? '';
+    const n = Number(st.state);
+    if (st.state !== '' && !Number.isNaN(n)) {
+      const tight = unit === '%' || unit.startsWith('°');
+      let d = cfg.decimals;
+      if (d == null) {
+        if (unit.startsWith('°')) d = this._config.decimals ?? 1;
+        else if (unit === '%') d = 0;
+        else if (typeof st.attributes.display_precision === 'number') d = st.attributes.display_precision;
+      }
+      const v = d != null ? n.toFixed(d) : String(n);
+      return unit ? `${v}${tight ? '' : ' '}${unit}` : v;
+    }
+    const fmt = (this.hass as any).formatEntityState as ((s: HassEntity) => string) | undefined;
+    try {
+      if (fmt) return fmt(st);
+    } catch {
+      /* older HA */
+    }
+    return this._cap(st.state);
+  }
+
+  private _renderSensor(cfg: SensorConfig): TemplateResult {
+    const st = this._st(cfg.entity);
+    const name = cfg.name ?? (st?.attributes?.friendly_name as string | undefined) ?? cfg.entity;
+    const open = (e: Event) => {
+      e.stopPropagation();
+      this._moreInfo(cfg.entity);
+    };
+    return html`<span
+      class="si ext"
+      role="button"
+      tabindex="0"
+      title=${name}
+      @click=${open}
+      @keydown=${this._onKey(() => this._moreInfo(cfg.entity))}
+      >${cfg.show_name
+        ? html`<span class="sub-l">${name}</span>`
+        : html`<ha-state-icon
+            class="sub-ic"
+            .hass=${this.hass}
+            .stateObj=${st}
+            .icon=${cfg.icon}
+          ></ha-state-icon>`}<span class="sub-v">${st ? this._sensorValue(cfg, st) : '—'}</span></span
+    >`;
+  }
+
   /* ── Render ───────────────────────────────────────────── */
 
   override render() {
@@ -1150,6 +1209,9 @@ export class ThermostatCard extends LitElement {
                       ? html`<ha-icon class="sub-ic" icon=${INFO_ICONS[row.type]}></ha-icon>`
                       : nothing}<span class="sub-v">${this._infoValue(row)}</span></span
                   >`
+              )}
+              ${this._sensors().map(
+                (sn, i) => html`${info.length || i ? html`<span class="sep">·</span>` : nothing}${this._renderSensor(sn)}`
               )}
             </div>
           </div>

@@ -7,6 +7,8 @@ import {
   SelectConfig,
   ClimateSelectType,
   InfoRowType,
+  SensorConfig,
+  MAX_SENSORS,
 } from './types';
 
 /* ── Helpers ──────────────────────────────────────────────── */
@@ -72,10 +74,11 @@ const LABELS: Record<string, string> = {
   dry: 'Dry',
   fan_only: 'Fan only',
   switch_on: 'Default color for switches that are on',
-  temperature_entity: 'Temperature sensor (optional, instead of the climate value)',
-  humidity_entity: 'Humidity sensor (optional)',
+  show_name_sensor: 'Show name instead of icon',
   height: 'Card height in px (empty = automatic). Small heights switch to the compact layout.',
 };
+
+type ListKey = 'switches' | 'selects' | 'sensors';
 
 /* ── Editor ───────────────────────────────────────────────── */
 
@@ -122,6 +125,28 @@ export class ThermostatCardEditor extends LitElement {
       .map((type) => ({ type }));
   }
 
+  /** Extra entities; the old temperature_entity / humidity_entity keys show up here too. */
+  private get _sensors(): SensorConfig[] {
+    if (this._config.sensors) return this._config.sensors;
+    const legacy = [this._config.temperature_entity, this._config.humidity_entity].filter((e): e is string => !!e);
+    return legacy.map((entity) => ({ entity }));
+  }
+
+  private _sensorSchema(): unknown[] {
+    return [
+      { name: 'entity', required: true, selector: { entity: {} } },
+      grid([
+        // placeholder = the entity's own icon (same as HA's entity card editor)
+        { name: 'icon', selector: { icon: {} }, context: { icon_entity: 'entity' } },
+        text('name'),
+      ]),
+      grid([
+        { name: 'decimals', selector: { number: { mode: 'box', min: 0, max: 3, step: 1 } } },
+        { name: 'show_name', selector: { boolean: {} } },
+      ]),
+    ];
+  }
+
   private _optionsOf(s: SelectConfig): string[] {
     if (s.entity) return (this.hass?.states?.[s.entity]?.attributes?.options as string[] | undefined) ?? [];
     const t = SELECT_TYPES.find((x) => x.value === (s.type ?? 'fan_mode'));
@@ -135,10 +160,6 @@ export class ThermostatCardEditor extends LitElement {
     return [
       { name: 'entity', required: true, selector: { entity: { domain: 'climate' } } },
       grid([text('name'), icon('icon')]),
-      grid([
-        { name: 'temperature_entity', selector: { entity: { domain: 'sensor' } } },
-        { name: 'humidity_entity', selector: { entity: { domain: 'sensor' } } },
-      ]),
       {
         name: 'height',
         selector: { number: { mode: 'box', min: 80, max: 800, step: 1, unit_of_measurement: 'px' } },
@@ -229,6 +250,7 @@ export class ThermostatCardEditor extends LitElement {
     };
     const sws = this._switches;
     const sels = this._selects;
+    const sens = this._sensors;
     const allModes = (this._attrs.hvac_modes as string[] | undefined) ?? [];
     const colorModes = [...new Set([...allModes.filter((m) => m !== 'off'), 'heat', 'cool'])];
 
@@ -240,6 +262,32 @@ export class ThermostatCardEditor extends LitElement {
         .computeLabel=${this._label}
         @value-changed=${this._mainChanged}
       ></ha-form>
+
+      <div class="section">Extra entities</div>
+      <div class="hint">
+        Shown on the line under the name, after the room temperature (max ${MAX_SENSORS}). Each uses the entity's
+        own icon unless you pick another one. Tap one in the card to open its details.
+      </div>
+      ${sens.map((s, i) =>
+        this._panel(
+          'sensors',
+          i,
+          sens.length,
+          s.name || this.hass.states[s.entity]?.attributes?.friendly_name || s.entity || `Entity ${i + 1}`,
+          s.icon ?? (this.hass.states[s.entity]?.attributes?.icon as string | undefined) ?? 'mdi:eye-outline',
+          html`<ha-form
+            .hass=${this.hass}
+            .data=${s}
+            .schema=${this._sensorSchema()}
+            .computeLabel=${(x: { name: string }) =>
+              x.name === 'show_name' ? LABELS.show_name_sensor : x.name === 'decimals' ? 'Decimals (empty = auto)' : this._label(x)}
+            @value-changed=${(ev: CustomEvent) => this._sensorChanged(i, ev)}
+          ></ha-form>`
+        )
+      )}
+      ${sens.length < MAX_SENSORS
+        ? html`<button class="add wide" @click=${this._addSensor}>+ Add entity</button>`
+        : nothing}
 
       <div class="section">Header buttons</div>
       <div class="hint">The power button is always drawn in the top-right corner.</div>
@@ -308,7 +356,7 @@ export class ThermostatCardEditor extends LitElement {
   }
 
   private _panel(
-    key: 'switches' | 'selects',
+    key: ListKey,
     i: number,
     len: number,
     title: string,
@@ -459,18 +507,50 @@ export class ThermostatCardEditor extends LitElement {
     this._emit({ ...this._config, selects: [...this._selects, { type: next }] });
   };
 
-  private _remove(key: 'switches' | 'selects', i: number): void {
-    const list = [...(key === 'switches' ? this._switches : this._selects)];
-    list.splice(i, 1);
+  private _list(key: ListKey): unknown[] {
+    return [...(key === 'switches' ? this._switches : key === 'selects' ? this._selects : this._sensors)];
+  }
+
+  private _emitList(key: ListKey, list: unknown[]): void {
+    if (key === 'sensors') return this._emitSensors(list as SensorConfig[]);
     this._emit({ ...this._config, [key]: list });
   }
 
-  private _move(key: 'switches' | 'selects', i: number, d: number): void {
-    const list = [...(key === 'switches' ? this._switches : this._selects)] as unknown[];
+  /** Writes `sensors` and drops the old temperature_entity / humidity_entity keys. */
+  private _emitSensors(list: SensorConfig[]): void {
+    const next = { ...this._config, sensors: list.length ? list : undefined } as Record<string, any>;
+    delete next.temperature_entity;
+    delete next.humidity_entity;
+    this._emit(clean(next) as ThermostatCardConfig);
+  }
+
+  private _sensorChanged(i: number, ev: CustomEvent): void {
+    ev.stopPropagation();
+    const list = [...this._sensors];
+    const v = { ...ev.detail.value } as Record<string, any>;
+    if (!v.show_name) delete v.show_name;
+    list[i] = clean({ ...v, entity: v.entity ?? '' }) as SensorConfig;
+    if (list[i].entity === undefined) list[i].entity = '';
+    this._emitSensors(list);
+  }
+
+  private _addSensor = (): void => {
+    if (this._sensors.length >= MAX_SENSORS) return;
+    this._emitSensors([...this._sensors, { entity: '' }]);
+  };
+
+  private _remove(key: ListKey, i: number): void {
+    const list = this._list(key);
+    list.splice(i, 1);
+    this._emitList(key, list);
+  }
+
+  private _move(key: ListKey, i: number, d: number): void {
+    const list = this._list(key);
     const j = i + d;
     if (j < 0 || j >= list.length) return;
     [list[i], list[j]] = [list[j], list[i]];
-    this._emit({ ...this._config, [key]: list });
+    this._emitList(key, list);
   }
 
   static styles = css`

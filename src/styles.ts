@@ -230,6 +230,12 @@ export const cardStyles = css`
   .sub-l { margin-right: 2px; }
   .sub-ic { --mdc-icon-size: 15px; display: inline-flex; color: var(--tc-sub); flex-shrink: 0; }
   .sep { margin: 0 7px; opacity: 0.6; }
+  /* items keep their width; only the last one is cut when the line is too narrow */
+  .sub > .si { flex: 0 0 auto; }
+  .sub > .si:last-child { flex: 0 1 auto; }
+  .si.ext { cursor: pointer; border-radius: 4px; outline: none; }
+  .si.ext:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--st) 50%, transparent); }
+  ha-state-icon.sub-ic { --mdc-icon-size: 15px; }
 
   /* Header buttons: icon only, no frame; glow when on */
   .header-controls {

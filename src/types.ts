@@ -42,6 +42,23 @@ export interface InfoRow {
   hide_label?: boolean;
 }
 
+/* ── Extra entities on the info line (max 3) ───────────── */
+
+export interface SensorConfig {
+  /** Any entity: sensor, binary_sensor, input_number… */
+  entity: string;
+  /** Override the entity's own icon */
+  icon?: string;
+  /** Label (default: friendly name, shown only with show_name) */
+  name?: string;
+  /** Show the name before the value instead of only the icon */
+  show_name?: boolean;
+  /** Decimals for numeric states (default: 1 for temperatures, 0 for %, otherwise as reported) */
+  decimals?: number;
+}
+
+export const MAX_SENSORS = 3;
+
 /* ── Mode buttons row ──────────────────────────────────── */
 
 export interface ModeButton {
@@ -126,9 +143,11 @@ export interface ThermostatCardConfig {
   power_on?: string;
   /** Show the mode dropdown next to the power button (default true for ac) */
   mode_dropdown?: boolean;
-  /** Sensor used for the current temperature instead of the climate attribute */
+  /** Up to 3 extra entities shown on the info line, each with its own icon */
+  sensors?: SensorConfig[];
+  /** @deprecated use `sensors` — sensor used for the current temperature instead of the climate attribute */
   temperature_entity?: string;
-  /** Sensor used for humidity (e.g. a room sensor when the climate entity has none) */
+  /** @deprecated use `sensors` — sensor used for humidity */
   humidity_entity?: string;
   /** Card height (px number or any CSS length). Empty = natural height / the dashboard grid decides. */
   height?: number | string;

@@ -3,6 +3,18 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.2.0] - 2026-12-03
+
+### Added
+
+- Up to 3 extra entities on the line under the name (`sensors`), any domain. Each shows the entity's own icon by default (overridable), an optional name and compact value; tap one to open its details.
+
+### Changed
+
+- The room temperature from the climate entity stays first on the info line; the extra entities follow it.
+- The editor's temperature / humidity sensor fields are replaced by the "Extra entities" list; existing `temperature_entity` / `humidity_entity` keep working and move into `sensors` when the list is edited.
+- On a narrow card only the last item of the info line is shortened.
+
 ## [0.2.0] - 2026-11-26
 
 ### Added
